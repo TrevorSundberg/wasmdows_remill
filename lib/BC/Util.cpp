@@ -184,10 +184,6 @@ llvm::CallInst *AddTerminatingTailCall(llvm::BasicBlock *source_block,
                                        const IntrinsicTable &intrinsics) {
   CHECK(nullptr != dest_func) << "Target function/block does not exist!";
 
-  LOG_IF(ERROR, source_block->getTerminator())
-      << "Block already has a terminator; not adding fall-through call to: "
-      << (dest_func ? dest_func->getName().str() : "<unreachable>");
-
   llvm::IRBuilder<> ir(source_block);
 
   // get the `NEXT_PC` and set it to `PC`
