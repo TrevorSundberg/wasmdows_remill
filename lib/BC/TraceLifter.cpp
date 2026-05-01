@@ -424,20 +424,29 @@ bool TraceLifter::Impl::Lift(
 
         case Instruction::kCategoryIndirectFunctionCall: {
           try_add_delay_slot(true, block);
-          const auto fall_through_block =
-              llvm::BasicBlock::Create(context, "", func);
+          AddCall(block, intrinsics->function_call, *intrinsics);
 
-          const auto ret_pc_ref =
-              LoadReturnProgramCounterRef(fall_through_block);
-          const auto next_pc_ref =
-              LoadNextProgramCounterRef(fall_through_block);
-          llvm::IRBuilder<> ir(fall_through_block);
-          ir.CreateStore(ir.CreateLoad(word_type, ret_pc_ref), next_pc_ref);
+          const auto next_pc_ref = LoadNextProgramCounterRef(block);
+          auto expected_return_block = llvm::BasicBlock::Create(context, "", func);
+          auto unexpected_return_block = llvm::BasicBlock::Create(context, "", func);
+          llvm::IRBuilder<> ir(block);
+          auto ret_pc = llvm::ConstantInt::get(word_type, inst.next_pc);
+          auto actual_pc = LoadProgramCounter(ir, *intrinsics);
+          auto returned_to_expected_pc = ir.CreateICmpEQ(actual_pc, ret_pc);
+          ir.CreateCondBr(returned_to_expected_pc,
+                          expected_return_block,
+                          unexpected_return_block);
+
+          ir.SetInsertPoint(expected_return_block);
+          ir.CreateStore(ret_pc, next_pc_ref);
           ir.CreateBr(GetOrCreateBranchNotTakenBlock());
 
-          AddCall(block, intrinsics->function_call, *intrinsics);
-          llvm::BranchInst::Create(fall_through_block, block);
-          block = fall_through_block;
+          ir.SetInsertPoint(unexpected_return_block);
+          ir.CreateStore(actual_pc, next_pc_ref);
+          AddTerminatingTailCall(unexpected_return_block,
+                                 intrinsics->function_call,
+                                 *intrinsics);
+          block = expected_return_block;
           continue;
         }
 
@@ -464,11 +473,26 @@ bool TraceLifter::Impl::Lift(
 
           AddCall(taken_block, intrinsics->function_call, *intrinsics);
 
-          const auto ret_pc_ref = LoadReturnProgramCounterRef(taken_block);
           const auto next_pc_ref = LoadNextProgramCounterRef(taken_block);
+          auto expected_return_block = llvm::BasicBlock::Create(context, "", func);
+          auto unexpected_return_block = llvm::BasicBlock::Create(context, "", func);
           llvm::IRBuilder<> ir(taken_block);
-          ir.CreateStore(ir.CreateLoad(word_type, ret_pc_ref), next_pc_ref);
+          auto ret_pc = llvm::ConstantInt::get(word_type, inst.next_pc);
+          auto actual_pc = LoadProgramCounter(ir, *intrinsics);
+          auto returned_to_expected_pc = ir.CreateICmpEQ(actual_pc, ret_pc);
+          ir.CreateCondBr(returned_to_expected_pc,
+                          expected_return_block,
+                          unexpected_return_block);
+
+          ir.SetInsertPoint(expected_return_block);
+          ir.CreateStore(ret_pc, next_pc_ref);
           ir.CreateBr(orig_not_taken_block);
+
+          ir.SetInsertPoint(unexpected_return_block);
+          ir.CreateStore(actual_pc, next_pc_ref);
+          AddTerminatingTailCall(unexpected_return_block,
+                                 intrinsics->function_call,
+                                 *intrinsics);
           block = orig_not_taken_block;
           continue;
         }
@@ -490,11 +514,26 @@ bool TraceLifter::Impl::Lift(
             AddCall(block, target_trace, *intrinsics);
           }
 
-          const auto ret_pc_ref = LoadReturnProgramCounterRef(block);
           const auto next_pc_ref = LoadNextProgramCounterRef(block);
+          auto expected_return_block = llvm::BasicBlock::Create(context, "", func);
+          auto unexpected_return_block = llvm::BasicBlock::Create(context, "", func);
           llvm::IRBuilder<> ir(block);
-          ir.CreateStore(ir.CreateLoad(word_type, ret_pc_ref), next_pc_ref);
+          auto ret_pc = llvm::ConstantInt::get(word_type, inst.next_pc);
+          auto actual_pc = LoadProgramCounter(ir, *intrinsics);
+          auto returned_to_expected_pc = ir.CreateICmpEQ(actual_pc, ret_pc);
+          ir.CreateCondBr(returned_to_expected_pc,
+                          expected_return_block,
+                          unexpected_return_block);
+
+          ir.SetInsertPoint(expected_return_block);
+          ir.CreateStore(ret_pc, next_pc_ref);
           ir.CreateBr(GetOrCreateBranchNotTakenBlock());
+
+          ir.SetInsertPoint(unexpected_return_block);
+          ir.CreateStore(actual_pc, next_pc_ref);
+          AddTerminatingTailCall(unexpected_return_block,
+                                 intrinsics->function_call,
+                                 *intrinsics);
 
           continue;
         }
@@ -530,11 +569,26 @@ bool TraceLifter::Impl::Lift(
           AddCall(taken_block, intrinsics->function_call, *intrinsics);
           AddCall(taken_block, target_trace, *intrinsics);
 
-          const auto ret_pc_ref = LoadReturnProgramCounterRef(taken_block);
           const auto next_pc_ref = LoadNextProgramCounterRef(taken_block);
+          auto expected_return_block = llvm::BasicBlock::Create(context, "", func);
+          auto unexpected_return_block = llvm::BasicBlock::Create(context, "", func);
           llvm::IRBuilder<> ir(taken_block);
-          ir.CreateStore(ir.CreateLoad(word_type, ret_pc_ref), next_pc_ref);
+          auto ret_pc = llvm::ConstantInt::get(word_type, inst.next_pc);
+          auto actual_pc = LoadProgramCounter(ir, *intrinsics);
+          auto returned_to_expected_pc = ir.CreateICmpEQ(actual_pc, ret_pc);
+          ir.CreateCondBr(returned_to_expected_pc,
+                          expected_return_block,
+                          unexpected_return_block);
+
+          ir.SetInsertPoint(expected_return_block);
+          ir.CreateStore(ret_pc, next_pc_ref);
           ir.CreateBr(orig_not_taken_block);
+
+          ir.SetInsertPoint(unexpected_return_block);
+          ir.CreateStore(actual_pc, next_pc_ref);
+          AddTerminatingTailCall(unexpected_return_block,
+                                 intrinsics->function_call,
+                                 *intrinsics);
           block = orig_not_taken_block;
           continue;
         }
